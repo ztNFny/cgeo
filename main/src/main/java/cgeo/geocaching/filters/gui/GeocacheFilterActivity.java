@@ -14,8 +14,10 @@ import cgeo.geocaching.filters.core.GeocacheFilterContext;
 import cgeo.geocaching.filters.core.GeocacheFilterType;
 import cgeo.geocaching.filters.core.IGeocacheFilter;
 import cgeo.geocaching.filters.core.LogicalGeocacheFilter;
+import cgeo.geocaching.filters.core.NamedFilterGeocacheFilter;
 import cgeo.geocaching.filters.core.NotGeocacheFilter;
 import cgeo.geocaching.filters.core.OrGeocacheFilter;
+import cgeo.geocaching.filters.core.StoredListGeocacheFilter;
 import cgeo.geocaching.models.Geocache;
 import cgeo.geocaching.ui.ImageParam;
 import cgeo.geocaching.ui.TextParam;
@@ -233,7 +235,13 @@ public class GeocacheFilterActivity extends AbstractActionBarActivity {
                 });
         m.findItem(R.id.menu_filter_share).setOnMenuItemClickListener(item -> {
             if (filter != null && filter.getFilter() != null) {
-                ShareUtils.sharePlainText(this, filter.getFilter().toConfig());
+                final GeocacheFilter configuration = filter.getFilter();
+                // block export of filters referring to internal IDs
+                if (configuration.containsAny(NamedFilterGeocacheFilter.class, null) || configuration.containsAny(StoredListGeocacheFilter.class, null)) {
+                    SimpleDialog.of(this).setTitle(R.string.share_export).setMessage(R.string.named_filter_export_references).show();
+                    return true;
+                }
+                ShareUtils.sharePlainText(this, configuration.toConfig());
             }
             return true;
         });
