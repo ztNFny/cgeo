@@ -21,6 +21,7 @@ import cgeo.geocaching.ui.ImageParam;
 import cgeo.geocaching.ui.TextParam;
 import cgeo.geocaching.ui.TextSpinner;
 import cgeo.geocaching.ui.ViewUtils;
+import cgeo.geocaching.ui.dialog.Dialogs;
 import cgeo.geocaching.ui.dialog.InputWithParentDialog;
 import cgeo.geocaching.ui.dialog.RenameParentDialog;
 import cgeo.geocaching.ui.dialog.SimpleDialog;
@@ -28,6 +29,7 @@ import cgeo.geocaching.ui.recyclerview.ManagedListAdapter;
 import cgeo.geocaching.utils.CollectionStream;
 import cgeo.geocaching.utils.LocalizationUtils;
 import cgeo.geocaching.utils.Log;
+import cgeo.geocaching.utils.ShareUtils;
 import cgeo.geocaching.utils.TextUtils;
 import static cgeo.geocaching.filters.core.GeocacheFilterContext.FilterType.TRANSIENT;
 
@@ -36,6 +38,7 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -198,13 +201,15 @@ public class GeocacheFilterActivity extends AbstractActionBarActivity {
     private void showNamedFilterMenu(final View anchor) {
         final int refId = NumberUtils.toInt(binding.filterReferenceNamedFilterId.getText().toString(), -1);
         final NamedFilter filter = NamedFilter.getById(refId);
-        if (filter == null) {
-            return;
-        }
         final PopupMenu menu = new PopupMenu(this, anchor);
         menu.inflate(R.menu.cache_filter_manage);
         menu.setForceShowIcon(true);
         final Menu m = menu.getMenu();
+
+        m.findItem(R.id.menu_filter_delete).setEnabled(filter != null);
+        m.findItem(R.id.menu_filter_rename).setEnabled(filter != null);
+        m.findItem(R.id.menu_filter_rename_parent).setEnabled(filter != null);
+        m.findItem(R.id.menu_filter_share).setEnabled(filter != null);
 
         // initialize menu items
         m.findItem(R.id.menu_filter_delete).setOnMenuItemClickListener(item -> {
@@ -221,12 +226,43 @@ public class GeocacheFilterActivity extends AbstractActionBarActivity {
             return true;
         });
 
-        m.findItem(R.id.menu_filter_rename_parent).setEnabled(!FilterUtils.getNamedFilterGroups().isEmpty())
+        m.findItem(R.id.menu_filter_rename_parent).setEnabled(filter != null && !FilterUtils.getNamedFilterGroups().isEmpty())
                 .setOnMenuItemClickListener(item -> {
                     renameFilterParent(filter);
                     return true;
                 });
+        m.findItem(R.id.menu_filter_share).setOnMenuItemClickListener(item -> {
+            if (filter != null && filter.getFilter() != null) {
+                ShareUtils.sharePlainText(this, filter.getFilter().toConfig());
+            }
+            return true;
+        });
+        m.findItem(R.id.menu_filter_import).setOnMenuItemClickListener(item -> {
+            importFilterDialog();
+            return true;
+        });
         menu.show();
+    }
+
+    private void importFilterDialog() {
+        Dialogs.input(this, getString(R.string.list_menu_import), "", null,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, 5, 15, text -> {
+                    final NamedFilter imported;
+                    try {
+                        imported = NamedFilter.importFromConfig(text);
+                    } catch (IllegalArgumentException e) {
+                        SimpleDialog.of(this).setTitle(R.string.list_menu_import).setMessage(R.string.named_filter_import_invalid);
+                        return;
+                    }
+                    final Runnable load = () -> {
+                        clearView();
+                        fillViewFromFilter(imported.getFilter().toConfig(), false);
+                        openSaveFilterDialog(imported.getName(), imported.getMarkerId());
+                    };
+                    if (!askForUnsavedChanges(load)) {
+                        load.run();
+                    }
+                });
     }
 
     private void renameFilterParent(final NamedFilter referenced) {
@@ -467,7 +503,6 @@ public class GeocacheFilterActivity extends AbstractActionBarActivity {
         binding.filterDisplayName.setTypeface(null, unsavedFilter ? Typeface.ITALIC : Typeface.NORMAL);
         binding.filterSaveAsNamed.setIconResource(unsavedFilter ? R.drawable.ic_menu_unsaved : R.drawable.ic_menu_save);
         binding.filterReferenceNamedFilterId.setText(filter == null ? "-1" : "" + filter.getId());
-        binding.filterStorageMenu.setVisibility(filter == null ? View.GONE : View.VISIBLE);
     }
 
     private void finishWithResult() {

@@ -18,6 +18,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 public class NamedFilterTest {
 
@@ -35,6 +36,31 @@ public class NamedFilterTest {
     @After
     public void tearDown() {
         NamedFilter.resetStorageForTesting(null);
+    }
+
+    @Test
+    public void importFilterConfiguration() {
+        final GeocacheFilter original = GeocacheFilter.create(true, true, GeocacheFilterType.TYPE.create());
+        final NamedFilter imported = NamedFilter.importFromConfig(original.toConfig());
+        assertThat(imported.getName()).isEmpty();
+        assertThat(imported.getId()).isEqualTo(-1);
+        assertThat(imported.getFilter().toConfig()).isEqualTo(original.toConfig());
+        assertThatThrownBy(() -> NamedFilter.importFromConfig(original.toConfig() + " {}"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    public void importExportedFilter() {
+        final NamedFilter original = new NamedFilter("Parent:Imported", GeocacheFilter.createEmpty(), EMOJI_SMILEY, false, 0).setId(42);
+        final NamedFilter imported = NamedFilter.importFromConfig(original.toConfig());
+        assertThat(imported.getId()).isEqualTo(-1);
+        assertThat(imported.getName()).isEqualTo(original.getName());
+        assertThat(imported.getMarkerId()).isEqualTo(EMOJI_SMILEY);
+        assertThat(imported.getFilter().filtersSame(original.getFilter())).isTrue();
+        for (final String invalid : Arrays.asList("", "[]", "{}", "null", original.toConfig() + " {}",
+                "{\"name\":\"x\",\"filter\":{\"advanced\":false,\"inconclusive\":false,\"tree\":{\"type\":\"unknown\"}}}")) {
+            assertThatThrownBy(() -> NamedFilter.importFromConfig(invalid)).isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     @Test

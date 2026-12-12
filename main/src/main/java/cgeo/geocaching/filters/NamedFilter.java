@@ -12,6 +12,7 @@ import cgeo.geocaching.utils.JsonUtils;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -19,11 +20,13 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -195,6 +198,29 @@ public class NamedFilter {
     public static NamedFilter createFromConfig(@NonNull final String config) {
         final JsonNode node = JsonUtils.stringToNode(config);
         return createFromJsonNode(node);
+    }
+
+    /** Parses an exported filter, rejecting malformed or unsupported configurations. */
+    public static NamedFilter importFromConfig(final String config) {
+        try {
+            final JsonNode node = JsonUtils.mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(config);
+            final boolean namedFilter = node != null && node.has(JSON_KEY_FILTER);
+            final JsonNode filterNode = namedFilter ? node.get(JSON_KEY_FILTER) : node;
+            if (node == null || !node.isObject() || (namedFilter && !node.path(JSON_KEY_NAME).isTextual())
+                    || filterNode == null || !filterNode.isObject()
+                    || !filterNode.path("advanced").isBoolean() || !filterNode.path("inconclusive").isBoolean()) {
+                throw new IllegalArgumentException("Invalid named filter");
+            }
+            final NamedFilter imported = namedFilter ? createFromJsonNode(node) : new NamedFilter("", GeocacheFilter.createFromJson(filterNode));
+            if (!Objects.equals(filterNode.get("tree"), imported.getFilter().toJson().get("tree"))) {
+                throw new IllegalArgumentException("Unsupported filter configuration");
+            }
+            final GeocacheFilter filter = imported.getFilter();
+            imported.setFilter(GeocacheFilter.create(filter.isOpenInAdvancedMode(), filter.isIncludeInconclusive(), filter.getTree()));
+            return imported.setId(-1);
+        } catch (IOException | RuntimeException e) {
+            throw new IllegalArgumentException("Invalid named filter", e);
+        }
     }
 
     private static NamedFilter createFromJsonNode(@NonNull final JsonNode node) {
