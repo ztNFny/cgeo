@@ -235,13 +235,16 @@ public class GeocacheFilterActivity extends AbstractActionBarActivity {
                 });
         m.findItem(R.id.menu_filter_share).setOnMenuItemClickListener(item -> {
             if (filter != null && filter.getFilter() != null) {
-                final GeocacheFilter configuration = filter.getFilter();
-                // block export of filters referring to internal IDs
-                if (configuration.containsAny(NamedFilterGeocacheFilter.class, null) || configuration.containsAny(StoredListGeocacheFilter.class, null)) {
-                    SimpleDialog.of(this).setTitle(R.string.share_export).setMessage(R.string.named_filter_export_references).show();
-                    return true;
+                final GeocacheFilter saved = filter.getFilter();
+                final GeocacheFilter current = getFilterFromView();
+                if (!current.filtersSame(saved) || current.isOpenInAdvancedMode() != saved.isOpenInAdvancedMode()) {
+                    SimpleDialog.of(this).setTitle(R.string.confirm_unsaved_changes_title)
+                            .setMessage(R.string.named_filter_export_unsaved)
+                            .setPositiveButton(TextParam.id(R.string.named_filter_export_current))
+                            .confirm(() -> exportFilter(current), null, () -> exportFilter(saved), TextParam.id(R.string.named_filter_export_saved));
+                } else {
+                    exportFilter(saved);
                 }
-                ShareUtils.sharePlainText(this, configuration.toConfig());
             }
             return true;
         });
@@ -250,6 +253,15 @@ public class GeocacheFilterActivity extends AbstractActionBarActivity {
             return true;
         });
         menu.show();
+    }
+
+    private void exportFilter(final GeocacheFilter configuration) {
+        // block export of filters referring to internal IDs
+        if (configuration.containsAny(NamedFilterGeocacheFilter.class, null) || configuration.containsAny(StoredListGeocacheFilter.class, null)) {
+            SimpleDialog.of(this).setTitle(R.string.share_export).setMessage(R.string.named_filter_export_references).show();
+            return;
+        }
+        ShareUtils.sharePlainText(this, configuration.toConfig());
     }
 
     private void importFilterDialog() {
